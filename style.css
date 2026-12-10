@@ -1,0 +1,79 @@
+
+/* Main application background */
+.stApp {
+    background: linear-gradient(
+        135deg,
+        #071b33,
+        #102e50,
+        #164e72
+    );
+    color: #ffffff;
+}
+
+/* Main headings */
+h1, h2, h3 {
+    color: #ffffff !important;
+    font-weight: 700;
+}
+
+/* Paragraphs and labels */
+p, label, .stMarkdown {
+    color: #e2e8f0;
+}
+
+/* Metric cards */
+[data-testid="stMetric"] {
+    background: rgba(255, 255, 255, 0.10);
+    padding: 20px;
+    border-radius: 15px;
+    border: 1px solid rgba(255,255,255,0.15);
+}
+
+/* Metric values */
+[data-testid="stMetricValue"] {
+    color: #38d9ff;
+    font-weight: bold;
+}
+
+/* Buttons */
+.stButton > button {
+    background: #0891b2;
+    color: white;
+    border-radius: 10px;
+    border: none;
+    padding: 10px 22px;
+    font-weight: bold;
+}
+
+.stButton > button:hover {
+    background: #06b6d4;
+    color: white;
+}
+
+/* Input boxes */
+.stTextInput input,
+.stNumberInput input {
+    border-radius: 8px;
+}
+
+/* Sidebar */
+section[data-testid="stSidebar"] {
+    background: #0b2038;
+}
+
+/* Dataframes */
+[data-testid="stDataFrame"] {
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* Alert messages */
+.stAlert {
+    border-radius: 12px;
+}
+
+/* Dividers */
+hr {
+    border-color: rgba(255,255,255,0.2);
+}
+
