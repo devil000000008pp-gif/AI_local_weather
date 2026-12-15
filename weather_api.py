@@ -12,13 +12,13 @@ FEATURES = [
     "surface_pressure"
 ]
 
-# Known location coordinates
 KNOWN_LOCATIONS = {
-    ("gubbi", "tumakuru", "karnataka"): {
+    ("gubbi", "tumakuru", "karnataka", "india"): {
         "name": "Gubbi",
         "admin1": "Karnataka",
         "admin2": "Tumakuru",
         "country": "India",
+        "country_code": "IN",
         "latitude": 13.3109779,
         "longitude": 76.9391284
     }
@@ -29,21 +29,28 @@ def clean(value):
     return str(value or "").strip().lower().replace(".", "")
 
 
-# LOCATION SEARCH
+# WORLDWIDE LOCATION SEARCH
 @st.cache_data(ttl=1800)
-def geocode(place, district, state):
+def geocode(place, district="", state="", country=""):
 
     place_key = clean(place)
     district_key = clean(district)
     state_key = clean(state)
+    country_key = clean(country)
 
-    # Check known locations first
-    known_key = (place_key, district_key, state_key)
+    if not place_key:
+        raise ValueError("Please enter a city or town.")
+
+    known_key = (
+        place_key,
+        district_key,
+        state_key,
+        country_key
+    )
 
     if known_key in KNOWN_LOCATIONS:
         return KNOWN_LOCATIONS[known_key]
 
-    # Search location using Open-Meteo
     url = "https://geocoding-api.open-meteo.com/v1/search"
 
     response = requests.get(
@@ -52,8 +59,7 @@ def geocode(place, district, state):
             "name": place,
             "count": 100,
             "language": "en",
-            "format": "json",
-            "countryCode": "IN"
+            "format": "json"
         },
         timeout=(20, 60)
     )
@@ -64,56 +70,76 @@ def geocode(place, district, state):
 
     if not results:
         raise ValueError(
-            f"{place} was not found. Check the spelling."
+            f"{place} was not found. Check spelling."
         )
 
-    # Match state and district
-    matches = []
-
-    district_aliases = {
-        "tumkur": ["tumkur", "tumakuru"],
-        "tumakuru": ["tumakuru", "tumkur"],
-        "bangalore": ["bangalore", "bengaluru"],
-        "bengaluru": ["bengaluru", "bangalore"]
+    aliases = {
+        "usa": "united states",
+        "us": "united states",
+        "uk": "united kingdom",
+        "uae": "united arab emirates"
     }
 
-    district_names = district_aliases.get(
-        district_key, [district_key]
-    )
+    country_key = aliases.get(country_key, country_key)
 
-    for item in results:
+    # Filter by requested country
+    if country_key:
 
-        if clean(item.get("country_code")) != "in":
-            continue
-
-        if clean(item.get("name")) != place_key:
-            continue
-
-        state_name = clean(item.get("admin1"))
-
-        if state_name != state_key:
-            continue
-
-        district_values = [
-            clean(item.get("admin2")),
-            clean(item.get("admin3"))
+        matches = [
+            item for item in results
+            if clean(item.get("country")) == clean(country_key)
+            or clean(item.get("country_code")) == country_key
         ]
 
-        if any(d in district_values for d in district_names):
-            matches.append(item)
+        if not matches:
+            raise ValueError(
+                f"{place} was not found in {country}."
+            )
 
-    if not matches:
-        raise ValueError(
-            f"Could not find {place} in {district}, {state}, India. "
-            "Try another spelling or nearby town."
+        results = matches
+
+    # Rank matching state and district
+    def score(item):
+
+        points = 0
+
+        name = clean(item.get("name"))
+        admin1 = clean(item.get("admin1"))
+        admin2 = clean(item.get("admin2"))
+        admin3 = clean(item.get("admin3"))
+
+        if name == place_key:
+            points += 100
+
+        if state_key and state_key in [
+            admin1, admin2, admin3
+        ]:
+            points += 40
+
+        if district_key and district_key in [
+            admin1, admin2, admin3
+        ]:
+            points += 30
+
+        if country_key and clean(item.get("country")) == country_key:
+            points += 60
+
+        return points
+
+    unique = {}
+
+    for item in results:
+        key = (
+            item.get("latitude"),
+            item.get("longitude")
         )
+        unique[key] = item
 
-    if len(matches) > 1:
-        raise ValueError(
-            "Multiple locations found. Enter a more specific town name."
-        )
+    results = list(unique.values())
 
-    return matches[0]
+    results.sort(key=score, reverse=True)
+
+    return results[0]
 
 
 # CURRENT WEATHER AND FORECAST
