@@ -1,21 +1,21 @@
 
 import requests
-import pandas as pd
+import streamlit as st
 
-BASE_URL = "https://api.open-meteo.com/v1/forecast"
+@st.cache_data(ttl=1800)
+def geocode(place, district, state):
 
-GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
+    url = "https://geocoding-api.open-meteo.com/v1/search"
 
-
-def get_coordinates(city):
-
+    # Search using village and state
     response = requests.get(
-        GEOCODING_URL,
+        url,
         params={
-            "name": city,
-            "count": 1,
+            "name": f"{place}, {state}",
+            "count": 100,
             "language": "en",
-            "format": "json"
+            "format": "json",
+            "countryCode": "IN"
         },
         timeout=20
     )
@@ -24,43 +24,70 @@ def get_coordinates(city):
 
     results = response.json().get("results", [])
 
+    # Try a second search if needed
     if not results:
-        raise ValueError("City not found")
+        response = requests.get(
+            url,
+            params={
+                "name": place,
+                "count": 100,
+                "language": "en",
+                "format": "json",
+                "countryCode": "IN"
+            },
+            timeout=20
+        )
 
-    location = results[0]
+        response.raise_for_status()
+        results = response.json().get("results", [])
 
-    return {
-        "latitude": location["latitude"],
-        "longitude": location["longitude"],
-        "city": location["name"],
-        "country": location.get("country", "")
-    }
+    def normalize(value):
+        return str(value or "").strip().lower().replace(".", "")
+
+    place_name = normalize(place)
+    state_name = normalize(state)
+
+    # Match exact place and state, not unreliable district metadata
+    for item in results:
+
+        result_place = normalize(item.get("name"))
+        result_state = normalize(item.get("admin1"))
+        country = normalize(item.get("country_code"))
+
+        if (
+            result_place == place_name
+            and result_state == state_name
+            and country == "in"
+        ):
+            return item
+
+    raise ValueError(
+        f"{place} could not be verified in {district}, "
+        f"{state}, India. Try another spelling or PIN code."
+    )
 
 
-def get_weather(latitude, longitude):
+def get_forecast(lat, lon):
+
+    url = "https://api.open-meteo.com/v1/forecast"
 
     params = {
-        "latitude": latitude,
-        "longitude": longitude,
+        "latitude": lat,
+        "longitude": lon,
         "current": (
-            "temperature_2m,"
-            "relative_humidity_2m,"
-            "precipitation,"
-            "wind_speed_10m,"
-            "surface_pressure"
+            "temperature_2m,relative_humidity_2m,"
+            "precipitation,wind_speed_10m,surface_pressure"
         ),
         "hourly": (
-            "temperature_2m,"
-            "precipitation,"
-            "wind_speed_10m,"
-            "relative_humidity_2m"
+            "temperature_2m,relative_humidity_2m,"
+            "precipitation,wind_speed_10m,surface_pressure"
         ),
         "forecast_days": 3,
         "timezone": "auto"
     }
 
     response = requests.get(
-        BASE_URL,
+        url,
         params=params,
         timeout=30
     )
@@ -70,21 +97,40 @@ def get_weather(latitude, longitude):
     return response.json()
 
 
-def get_hourly_dataframe(weather_data):
+def get_history(lat, lon):
 
-    hourly = weather_data["hourly"]
+    from datetime import date, timedelta
+    import pandas as pd
 
-    df = pd.DataFrame({
-        "Time": hourly["time"],
-        "Temperature": hourly["temperature_2m"],
-        "Rainfall": hourly["precipitation"],
-        "Wind Speed": hourly["wind_speed_10m"],
-        "Humidity": hourly["relative_humidity_2m"]
-    })
+    end = date.today() - timedelta(days=6)
+    start = end - timedelta(days=365)
 
-    return df
+    url = "https://archive-api.open-meteo.com/v1/archive"
 
+    features = [
+        "temperature_2m",
+        "relative_humidity_2m",
+        "precipitation",
+        "wind_speed_10m",
+        "surface_pressure"
+    ]
 
-def get_current_weather(weather_data):
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "hourly": ",".join(features),
+        "timezone": "auto"
+    }
 
-    return weather_data["current"]
+    response = requests.get(
+        url,
+        params=params,
+        timeout=60
+    )
+
+    response.raise_for_status()
+
+    data = response.json().get("hourly", {})
+    return pd.DataFrame(data)
