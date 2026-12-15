@@ -1,35 +1,4 @@
 
-import streamlit as st
-import requests
-import pandas as pd
-from datetime import date, timedelta
-
-FEATURES = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "surface_pressure"
-]
-
-# VERIFIED LOCATION FALLBACKS
-KNOWN_LOCATIONS = {
-    ("gubbi", "tumakuru", "karnataka"): {
-        "name": "Gubbi",
-        "admin1": "Karnataka",
-        "admin2": "Tumakuru",
-        "country": "India",
-        "latitude": 13.3109779,
-        "longitude": 76.9391284
-    }
-}
-
-
-def clean(value):
-    return str(value or "").strip().lower().replace(".", "")
-
-
-# LOCATION SEARCH
 @st.cache_data(ttl=1800)
 def geocode(place, district, state):
 
@@ -37,13 +6,27 @@ def geocode(place, district, state):
     district_key = clean(district)
     state_key = clean(state)
 
-    # First check verified locations
-    key = (place_key, district_key, state_key)
+    # Accept common district spellings
+    tumkur_names = ["tumkur", "tumakuru"]
 
-    if key in KNOWN_LOCATIONS:
-        return KNOWN_LOCATIONS[key]
+    # SPECIAL VERIFIED LOCATION: GUBBI
+    if (
+        place_key == "gubbi"
+        and district_key in tumkur_names
+        and "karnataka" in state_key
+    ):
 
-    # Otherwise use Open-Meteo
+        return {
+            "name": "Gubbi",
+            "admin1": "Karnataka",
+            "admin2": "Tumakuru",
+            "country": "India",
+            "country_code": "IN",
+            "latitude": 13.3109779,
+            "longitude": 76.9391284
+        }
+
+    # NORMAL LOCATION SEARCH FOR OTHER PLACES
     url = "https://geocoding-api.open-meteo.com/v1/search"
 
     response = requests.get(
@@ -77,13 +60,10 @@ def geocode(place, district, state):
 
         matches.append(item)
 
-    # Prefer matching district if available
     district_matches = [
         item for item in matches
-        if district_key in [
-            clean(item.get("admin2")),
-            clean(item.get("admin3"))
-        ]
+        if clean(item.get("admin2")) == district_key
+        or clean(item.get("admin3")) == district_key
     ]
 
     if len(district_matches) == 1:
@@ -94,63 +74,9 @@ def geocode(place, district, state):
 
     if len(matches) > 1:
         raise ValueError(
-            "Multiple locations found. Please enter a more specific town or village."
+            "Multiple locations found. Enter a more specific location."
         )
 
     raise ValueError(
-        f"{place} not found in {district}, {state}, India. "
-        "Check spelling or try another location."
+        f"{place} not found in {district}, {state}, India."
     )
-
-
-# WEATHER FORECAST
-@st.cache_data(ttl=1800)
-def get_forecast(lat, lon):
-
-    response = requests.get(
-        "https://api.open-meteo.com/v1/forecast",
-        params={
-            "latitude": lat,
-            "longitude": lon,
-            "current": ",".join(FEATURES),
-            "hourly": ",".join(FEATURES),
-            "forecast_days": 3,
-            "timezone": "auto"
-        },
-        timeout=(15, 60)
-    )
-
-    response.raise_for_status()
-
-    return response.json()
-
-
-# HISTORICAL WEATHER
-@st.cache_data(ttl=86400)
-def get_history(lat, lon):
-
-    end = date.today() - timedelta(days=6)
-    start = end - timedelta(days=365)
-
-    response = requests.get(
-        "https://archive-api.open-meteo.com/v1/archive",
-        params={
-            "latitude": lat,
-            "longitude": lon,
-            "start_date": start.isoformat(),
-            "end_date": end.isoformat(),
-            "hourly": ",".join(FEATURES),
-            "timezone": "auto"
-        },
-        timeout=(15, 90)
-    )
-
-    response.raise_for_status()
-
-    data = response.json().get("hourly", {})
-    frame = pd.DataFrame(data)
-
-    if frame.empty:
-        raise ValueError("Historical weather data unavailable.")
-
-    return frame
