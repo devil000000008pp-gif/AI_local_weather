@@ -1,802 +1,782 @@
 
 import streamlit as st
-import pandas as pd
 import requests
-import re
+import pandas as pd
+import plotly.express as px
 from datetime import date, timedelta
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_absolute_error
 
-# ==========================================
-# 1. PAGE CONFIGURATION
-# ==========================================
-
+# ==================================================
+# PAGE SETTINGS
+# ==================================================
 st.set_page_config(
-    page_title="AI Local Weather Prediction",
+    page_title="AI Global Weather System",
     page_icon="🌦️",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# ==========================================
-# 2. BLUE WEBSITE DESIGN
-# ==========================================
-
+# ==================================================
+# DESIGN
+# ==================================================
 st.markdown("""
 <style>
-
 .stApp {
-    background: linear-gradient(135deg, #e0f2fe, #eff6ff, #dbeafe);
+    background: #F3F5FF;
 }
-
 [data-testid="stSidebar"] {
-    background-color: #dbeafe;
+    background: #FFFFFF;
 }
-
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+}
 h1, h2, h3 {
-    color: #075985 !important;
-    font-weight: 800 !important;
+    color: #17245C;
 }
-
-p, label {
-    color: #164e63;
+.metric-card {
+    background: white;
+    padding: 19px;
+    border-radius: 17px;
+    border: 1px solid #E9ECFA;
+    box-shadow: 0 4px 16px rgba(50,60,120,0.06);
+    min-height: 112px;
 }
-
-[data-testid="stMetric"] {
-    background: linear-gradient(135deg, #bfdbfe, #dbeafe);
-    border: 2px solid #60a5fa;
-    border-radius: 15px;
-    padding: 20px;
+.metric-label {
+    color: #7E86A1;
+    font-size: 13px;
 }
-
-[data-testid="stMetricLabel"] {
-    color: #075985 !important;
-    font-weight: bold;
+.metric-value {
+    color: #19265E;
+    font-size: 27px;
+    font-weight: 800;
+    margin-top: 8px;
 }
-
-[data-testid="stMetricValue"] {
-    color: #0c4a6e !important;
-    font-weight: bold;
+.weather-card {
+    background: white;
+    padding: 18px;
+    border-radius: 18px;
+    border: 1px solid #E9ECFA;
+    margin-bottom: 12px;
 }
-
-.stButton > button {
-    background-color: #0369a1;
-    color: white !important;
-    border-radius: 12px;
+.hero {
+    background: linear-gradient(120deg,#D8DBFF,#E9F4FF);
+    border-radius: 22px;
+    padding: 25px;
+    color: #17245C;
+}
+.small-muted {
+    color: #78819C;
+    font-size: 13px;
+}
+div.stButton > button {
+    background: #625DF5;
+    color: white;
     border: none;
-    font-weight: bold;
-    padding: 12px;
+    border-radius: 11px;
+    min-height: 42px;
 }
-
-.stButton > button:hover {
-    background-color: #075985;
-    color: white !important;
+div.stButton > button:hover {
+    background: #4842D5;
+    color: white;
 }
-
-[data-testid="stDataFrame"] {
-    border: 2px solid #60a5fa;
-    border-radius: 12px;
-}
-
-[data-testid="stAlert"] {
-    border-radius: 12px;
-}
-
 </style>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# 3. TITLE
-# ==========================================
-
-st.title("🌦️ AI-Based Local Weather Change Prediction")
-
-st.caption(
-    "AI-powered worldwide weather prediction "
-    "and early warning system"
-)
-
-# ==========================================
-# 4. WEATHER FEATURES
-# ==========================================
-
-FEATURES = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "surface_pressure"
-]
-
-TARGETS = [
-    "temperature_2m",
-    "precipitation",
-    "wind_speed_10m"
-]
-
-# ==========================================
-# 5. TEXT CLEANING
-# ==========================================
-
-def clean(value):
-    return re.sub(
-        r"[^a-z0-9]",
-        "",
-        str(value or "").lower()
-    )
+# ==================================================
+# API SETTINGS
+# ==================================================
+GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 
 
-# ==========================================
-# 6. WORLDWIDE LOCATION SEARCH
-# ==========================================
-
-@st.cache_data(ttl=1800)
-def geocode(place, district="", state="", country=""):
-
-    place = place.strip()
-    district = district.strip()
-    state = state.strip()
-    country = country.strip()
-
-    if not place:
-        raise ValueError("Please enter a town or city name.")
-
-    url = "https://geocoding-api.open-meteo.com/v1/search"
+# ==================================================
+# API FUNCTIONS
+# ==================================================
+@st.cache_data(ttl=3600, show_spinner=False)
+def search_worldwide_locations(city):
 
     response = requests.get(
-        url,
+        GEO_URL,
         params={
-            "name": place,
+            "name": city,
             "count": 100,
             "language": "en",
             "format": "json"
         },
-        timeout=(15, 45)
+        timeout=25
     )
 
     response.raise_for_status()
 
-    results = response.json().get("results", [])
-
-    if not results:
-        raise ValueError(
-            f"'{place}' was not found. "
-            "Check the spelling or enter a nearby city."
-        )
-
-    # Country name aliases
-    aliases = {
-        "usa": "unitedstates",
-        "us": "unitedstates",
-        "uk": "unitedkingdom",
-        "uae": "unitedarabemirates",
-        "southkorea": "republicofkorea",
-        "russia": "russianfederation"
-    }
-
-    country_key = clean(country)
-    country_key = aliases.get(country_key, country_key)
-
-    # Filter by country if provided
-    if country_key:
-
-        country_matches = [
-            item for item in results
-            if aliases.get(
-                clean(item.get("country")),
-                clean(item.get("country"))
-            ) == country_key
-            or clean(item.get("country_code")) == country_key
-        ]
-
-        if not country_matches:
-            raise ValueError(
-                f"No result for '{place}' was found in "
-                f"'{country}'. Check the country name."
-            )
-
-        results = country_matches
-
-    district_key = clean(district)
-    state_key = clean(state)
-    place_key = clean(place)
-
-    # Rank matching locations
-    def score(item):
-
-        points = 0
-
-        name = clean(item.get("name"))
-        admin1 = clean(item.get("admin1"))
-        admin2 = clean(item.get("admin2"))
-        admin3 = clean(item.get("admin3"))
-
-        if name == place_key:
-            points += 100
-        elif place_key in name or name in place_key:
-            points += 40
-
-        if state_key and state_key in [admin1, admin2, admin3]:
-            points += 40
-
-        if district_key and district_key in [admin1, admin2, admin3]:
-            points += 30
-
-        if country_key and clean(item.get("country")) == country_key:
-            points += 60
-
-        return points
-
-    # Remove duplicate coordinates
-    unique = {}
-
-    for item in results:
-        key = (
-            item.get("latitude"),
-            item.get("longitude")
-        )
-        unique[key] = item
-
-    results = list(unique.values())
-
-    results.sort(
-        key=score,
-        reverse=True
-    )
-
-    return results[0]
+    return response.json().get("results", [])
 
 
-# ==========================================
-# 7. WEATHER FORECAST API
-# ==========================================
-
-@st.cache_data(ttl=1800)
-def get_forecast(lat, lon):
-
-    url = "https://api.open-meteo.com/v1/forecast"
+@st.cache_data(ttl=600, show_spinner=False)
+def get_weather(latitude, longitude):
 
     params = {
-        "latitude": lat,
-        "longitude": lon,
-        "current": ",".join(FEATURES),
-        "hourly": ",".join(FEATURES),
-        "forecast_days": 3,
-        "timezone": "auto"
+        "latitude": latitude,
+        "longitude": longitude,
+        "current": [
+            "temperature_2m",
+            "relative_humidity_2m",
+            "apparent_temperature",
+            "precipitation",
+            "wind_speed_10m",
+            "weather_code",
+            "surface_pressure",
+            "cloud_cover"
+        ],
+        "hourly": [
+            "temperature_2m",
+            "relative_humidity_2m",
+            "precipitation",
+            "precipitation_probability",
+            "wind_speed_10m"
+        ],
+        "daily": [
+            "weather_code",
+            "temperature_2m_max",
+            "temperature_2m_min",
+            "precipitation_sum",
+            "wind_speed_10m_max",
+            "sunrise",
+            "sunset",
+            "uv_index_max"
+        ],
+        "timezone": "auto",
+        "forecast_days": 7
     }
 
     response = requests.get(
-        url,
+        FORECAST_URL,
         params=params,
-        timeout=(15, 60)
+        timeout=30
     )
 
     response.raise_for_status()
-
     return response.json()
 
 
-# ==========================================
-# 8. HISTORICAL WEATHER API
-# ==========================================
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_yearly_data(latitude, longitude, year):
 
-@st.cache_data(ttl=86400)
-def get_history(lat, lon):
+    today = date.today()
 
-    end = date.today() - timedelta(days=6)
-    start = end - timedelta(days=365)
+    start = f"{year}-01-01"
 
-    url = "https://archive-api.open-meteo.com/v1/archive"
+    if year == today.year:
+        end = (today - timedelta(days=1)).isoformat()
+    else:
+        end = f"{year}-12-31"
+
+    if end < start:
+        return pd.DataFrame()
 
     params = {
-        "latitude": lat,
-        "longitude": lon,
-        "start_date": start.isoformat(),
-        "end_date": end.isoformat(),
-        "hourly": ",".join(FEATURES),
+        "latitude": latitude,
+        "longitude": longitude,
+        "start_date": start,
+        "end_date": end,
+        "hourly": [
+            "temperature_2m",
+            "relative_humidity_2m",
+            "precipitation",
+            "wind_speed_10m"
+        ],
         "timezone": "auto"
     }
 
     response = requests.get(
-        url,
+        ARCHIVE_URL,
         params=params,
-        timeout=(15, 90)
+        timeout=60
     )
 
     response.raise_for_status()
 
-    data = response.json().get("hourly", {})
+    hourly = response.json()["hourly"]
 
-    frame = pd.DataFrame(data)
+    df = pd.DataFrame(hourly)
+    df["time"] = pd.to_datetime(df["time"])
 
-    if frame.empty:
-        raise ValueError(
-            "Historical weather data is unavailable."
-        )
-
-    for feature in FEATURES:
-        if feature not in frame.columns:
-            raise ValueError(
-                f"Missing historical feature: {feature}"
-            )
-
-    return frame
+    return df
 
 
-# ==========================================
-# 9. RANDOM FOREST AI MODEL
-# ==========================================
+# ==================================================
+# WEATHER DESCRIPTION
+# ==================================================
+def weather_description(code):
 
-def train_model(history):
+    if code == 0:
+        return "☀️ Clear Sky"
+    elif code in [1, 2]:
+        return "🌤️ Partly Cloudy"
+    elif code == 3:
+        return "☁️ Cloudy"
+    elif code in [45, 48]:
+        return "🌫️ Fog"
+    elif code in [51, 53, 55]:
+        return "🌦️ Drizzle"
+    elif code in [61, 63, 65, 80, 81, 82]:
+        return "🌧️ Rain"
+    elif code in [71, 73, 75, 77, 85, 86]:
+        return "❄️ Snow"
+    elif code in [95, 96, 99]:
+        return "⛈️ Thunderstorm"
 
-    df = history[FEATURES].apply(
-        pd.to_numeric,
-        errors="coerce"
+    return "🌥️ Variable Weather"
+
+
+def metric_card(label, value, icon):
+
+    st.markdown(f"""
+    <div class="metric-card">
+        <div class="metric-label">{icon} {label}</div>
+        <div class="metric-value">{value}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+def location_label(item):
+
+    return ", ".join(
+        str(item.get(k))
+        for k in ["name", "admin1", "country"]
+        if item.get(k)
     )
 
-    X = df[FEATURES].iloc[:-1].copy()
 
-    y = df[TARGETS].shift(-1).iloc[:-1].copy()
-
-    data = pd.concat(
-        [
-            X,
-            y.add_prefix("target_")
-        ],
-        axis=1
-    ).dropna()
-
-    if len(data) < 100:
-        raise ValueError(
-            "Not enough historical weather records."
-        )
-
-    X = data[FEATURES]
-
-    y = data[
-        [
-            "target_temperature_2m",
-            "target_precipitation",
-            "target_wind_speed_10m"
-        ]
-    ]
-
-    split = int(len(data) * 0.8)
-
-    X_train = X.iloc[:split]
-    X_test = X.iloc[split:]
-
-    y_train = y.iloc[:split]
-    y_test = y.iloc[split:]
-
-    model = RandomForestRegressor(
-        n_estimators=100,
-        random_state=42,
-        min_samples_leaf=2,
-        n_jobs=-1
-    )
-
-    model.fit(X_train, y_train)
-
-    predictions = model.predict(X_test)
-
-    errors = {
-        "Temperature MAE": mean_absolute_error(
-            y_test.iloc[:, 0],
-            predictions[:, 0]
-        ),
-        "Rainfall MAE": mean_absolute_error(
-            y_test.iloc[:, 1],
-            predictions[:, 1]
-        ),
-        "Wind Speed MAE": mean_absolute_error(
-            y_test.iloc[:, 2],
-            predictions[:, 2]
-        )
-    }
-
-    # Train final model using all available records
-    model.fit(X, y)
-
-    return model, errors, len(data)
-
-
-# ==========================================
-# 10. SIDEBAR
-# ==========================================
-
+# ==================================================
+# SIDEBAR
+# ==================================================
 with st.sidebar:
 
-    st.header("🌍 Location Settings")
-
-    country = st.text_input(
-        "Enter Country",
-        "India"
-    )
-
-    state = st.text_input(
-        "Enter State / Province",
-        "Karnataka"
-    )
-
-    district = st.text_input(
-        "Enter District (optional)",
-        "Tumakuru"
-    )
-
-    place = st.text_input(
-        "Enter City / Town / Village",
-        "Gubbi"
-    )
-
-    st.caption(
-        "For worldwide searches, enter the location "
-        "and its country."
-    )
-
-    st.divider()
-
-    st.subheader("⚠️ Early Warning Settings")
-
-    rain_limit = st.number_input(
-        "Heavy Rainfall (mm/hour)",
-        min_value=1.0,
-        value=10.0
-    )
-
-    wind_limit = st.number_input(
-        "Strong Wind (km/h)",
-        min_value=1.0,
-        value=40.0
-    )
-
-    heat_limit = st.number_input(
-        "High Temperature (°C)",
-        min_value=20.0,
-        value=38.0
-    )
-
-# ==========================================
-# 11. LOCATION SEARCH BUTTON
-# ==========================================
-
-if st.button(
-    "🌤️ Get Local Weather",
-    type="primary"
-):
-
-    st.session_state["selected_location"] = {
-        "place": place,
-        "district": district,
-        "state": state,
-        "country": country
-    }
-
-    # Clear old results from the screen state
-    st.session_state.pop("old_location", None)
-
-if "selected_location" not in st.session_state:
-
-    st.info(
-        "🌍 Enter your country, state and city, "
-        "then click Get Local Weather."
-    )
-
-    st.stop()
-
-selected = st.session_state["selected_location"]
-
-# ==========================================
-# 12. MAIN APPLICATION
-# ==========================================
-
-try:
-
-    with st.spinner("🌍 Searching worldwide location..."):
-
-        location = geocode(
-            selected["place"],
-            selected["district"],
-            selected["state"],
-            selected["country"]
-        )
-
-    lat = location["latitude"]
-    lon = location["longitude"]
-
-    st.success(
-        "📍 Location found successfully!"
-    )
-
-    st.subheader(
-        f"📍 {location.get('name', '')}, "
-        f"{location.get('admin2', '')}, "
-        f"{location.get('admin1', '')}, "
-        f"{location.get('country', '')}"
-    )
-
-    st.caption(
-        f"Latitude: {lat:.4f} | Longitude: {lon:.4f}"
-    )
-
-    # ======================================
-    # 13. GET CURRENT WEATHER
-    # ======================================
-
-    with st.spinner("🌦️ Loading current weather..."):
-
-        forecast = get_forecast(lat, lon)
-
-    current = forecast.get("current", {})
-
-    if not current:
-        raise ValueError(
-            "Current weather information is unavailable."
-        )
-
-    # ======================================
-    # 14. CURRENT WEATHER
-    # ======================================
-
-    st.header("🌡️ Current Weather")
-
-    c1, c2, c3, c4 = st.columns(4)
-
-    weather_items = [
-        (
-            "Temperature",
-            current.get("temperature_2m"),
-            "°C"
-        ),
-        (
-            "Humidity",
-            current.get("relative_humidity_2m"),
-            "%"
-        ),
-        (
-            "Rainfall",
-            current.get("precipitation"),
-            "mm"
-        ),
-        (
-            "Wind Speed",
-            current.get("wind_speed_10m"),
-            "km/h"
-        )
-    ]
-
-    for col, (label, value, unit) in zip(
-        [c1, c2, c3, c4],
-        weather_items
-    ):
-
-        col.metric(
-            label,
-            f"{value if value is not None else '—'} {unit}"
-        )
-
-    # ======================================
-    # 15. AI WEATHER PREDICTION
-    # ======================================
-
-    st.header("🤖 AI Weather Prediction")
-
-    st.caption(
-        "Estimated weather approximately one hour ahead."
-    )
-
-    model_ready = False
-
-    try:
-
-        with st.spinner(
-            "Training Random Forest AI model..."
-        ):
-
-            history = get_history(lat, lon)
-
-            model, errors, n_rows = train_model(history)
-
-        current_row = pd.DataFrame([
-            {
-                feature: current.get(feature)
-                for feature in FEATURES
-            }
-        ])
-
-        current_row = current_row.apply(
-            pd.to_numeric,
-            errors="coerce"
-        )
-
-        if current_row.isna().any().any():
-            raise ValueError(
-                "Current weather data is incomplete."
-            )
-
-        prediction = model.predict(current_row)[0]
-
-        pred_temp = float(prediction[0])
-        pred_rain = max(0, float(prediction[1]))
-        pred_wind = max(0, float(prediction[2]))
-
-        model_ready = True
-
-        p1, p2, p3 = st.columns(3)
-
-        p1.metric(
-            "Predicted Temperature",
-            f"{pred_temp:.1f} °C"
-        )
-
-        p2.metric(
-            "Predicted Rainfall",
-            f"{pred_rain:.1f} mm"
-        )
-
-        p3.metric(
-            "Predicted Wind Speed",
-            f"{pred_wind:.1f} km/h"
-        )
-
-    except Exception as e:
-
-        st.warning(
-            f"AI prediction temporarily unavailable: {e}"
-        )
-
-    # ======================================
-    # 16. EARLY WARNING SYSTEM
-    # ======================================
-
-    st.header("🚨 Early Warning System")
-
-    if model_ready:
-
-        alerts = []
-
-        if pred_rain >= rain_limit:
-
-            alerts.append(
-                f"Heavy rainfall predicted: {pred_rain:.1f} mm/hour"
-            )
-
-        if pred_wind >= wind_limit:
-
-            alerts.append(
-                f"Strong wind predicted: {pred_wind:.1f} km/h"
-            )
-
-        if pred_temp >= heat_limit:
-
-            alerts.append(
-                f"High temperature predicted: {pred_temp:.1f} °C"
-            )
-
-        if alerts:
-
-            for alert in alerts:
-                st.error("⚠️ " + alert)
-
-        else:
-
-            st.success(
-                "✅ No demonstration warning threshold crossed."
-            )
-
-    else:
-
-        st.info(
-            "AI warning is unavailable until model training succeeds."
-        )
-
-    # ======================================
-    # 17. 24-HOUR FORECAST
-    # ======================================
-
-    st.header("📈 24-Hour Weather Forecast")
-
-    hourly = forecast.get("hourly", {})
-
-    hourly_df = pd.DataFrame({
-        "Time": pd.to_datetime(hourly["time"]),
-        "Temperature (°C)": hourly["temperature_2m"],
-        "Rainfall (mm)": hourly["precipitation"],
-        "Wind Speed (km/h)": hourly["wind_speed_10m"]
-    }).head(24)
-
-    hourly_df = hourly_df.set_index("Time")
-
-    st.subheader("🌡️ Weather Trends")
-
-    st.line_chart(
-        hourly_df[
-            [
-                "Temperature (°C)",
-                "Rainfall (mm)",
-                "Wind Speed (km/h)"
-            ]
+    st.markdown("# ⚡ SkyWeather AI")
+    st.caption("Global Weather Monitoring")
+
+    st.markdown("---")
+
+    page = st.radio(
+        "MAIN MENU",
+        [
+            "🏠 Dashboard",
+            "📅 Yearly Analysis",
+            "🤖 AI Prediction",
+            "⚠️ Early Warning",
+            "🌍 Other Cities"
         ]
     )
 
-    st.subheader("📋 Hourly Weather Details")
+    st.markdown("---")
+    st.caption("Worldwide location support")
+    st.caption("Powered by Open-Meteo")
 
-    st.dataframe(
-        hourly_df,
+
+# ==================================================
+# HEADER
+# ==================================================
+st.markdown("# 🌦️ AI Global Weather Dashboard")
+st.markdown(
+    '<p class="small-muted">Local weather monitoring, worldwide forecasting and climate analysis</p>',
+    unsafe_allow_html=True
+)
+
+# ==================================================
+# WORLDWIDE LOCATION SEARCH
+# ==================================================
+st.markdown("### 🌍 Search Any Location")
+
+with st.form("world_search"):
+
+    c1, c2, c3 = st.columns([2, 1, 1])
+
+    city_input = c1.text_input(
+        "City",
+        placeholder="Enter any city in the world"
+    )
+
+    country_input = c2.text_input(
+        "Country (optional)",
+        placeholder="India, Japan, USA..."
+    )
+
+    state_input = c3.text_input(
+        "State / Region (optional)",
+        placeholder="Karnataka, Tokyo..."
+    )
+
+    search_button = st.form_submit_button(
+        "🔍 Search Location",
         use_container_width=True
     )
 
-    # ======================================
-    # 18. AI MODEL EVALUATION
-    # ======================================
+if search_button:
 
-    if model_ready:
+    if not city_input.strip():
+        st.warning("Please enter a city name.")
+    else:
+        try:
+            with st.spinner("Searching worldwide locations..."):
 
-        st.header("🧪 AI Model Evaluation")
+                results = search_worldwide_locations(
+                    city_input.strip()
+                )
 
-        st.caption(
-            f"Training records: {n_rows:,} hourly observations."
-        )
+                if country_input.strip():
+                    matches = [
+                        x for x in results
+                        if x.get("country", "").lower()
+                        == country_input.strip().lower()
+                    ]
+                    if matches:
+                        results = matches
 
-        m1, m2, m3 = st.columns(3)
+                if state_input.strip():
+                    matches = [
+                        x for x in results
+                        if x.get("admin1", "").lower()
+                        == state_input.strip().lower()
+                    ]
+                    if matches:
+                        results = matches
 
-        for col, (name, value) in zip(
-            [m1, m2, m3],
-            errors.items()
-        ):
+                st.session_state.location_results = results
 
-            col.metric(
-                name,
-                f"{value:.2f}"
+        except Exception as e:
+            st.error(f"Location search failed: {e}")
+
+
+if "location_results" not in st.session_state:
+    st.session_state.location_results = []
+
+if st.session_state.location_results:
+
+    choices = st.session_state.location_results
+
+    selected_label = st.selectbox(
+        "Select the correct location",
+        options=[location_label(x) for x in choices]
+    )
+
+    selected_index = [
+        location_label(x) for x in choices
+    ].index(selected_label)
+
+    if st.button("🌍 Load Selected Location"):
+
+        st.session_state.selected_location = choices[selected_index]
+        st.session_state.weather = None
+
+
+# ==================================================
+# LOAD WEATHER FOR SELECTED LOCATION
+# ==================================================
+if "selected_location" not in st.session_state:
+
+    st.info("Search for any city worldwide to view its weather.")
+    st.stop()
+
+location = st.session_state.selected_location
+
+try:
+
+    if st.session_state.get("weather") is None:
+
+        with st.spinner("Loading weather information..."):
+
+            st.session_state.weather = get_weather(
+                location["latitude"],
+                location["longitude"]
             )
 
-        st.info(
-            "MAE (Mean Absolute Error) measures average "
-            "prediction error. Lower values generally indicate "
-            "better predictions."
-        )
-
-    # ======================================
-    # 19. DOWNLOAD WEATHER REPORT
-    # ======================================
-
-    st.header("📥 Download Weather Report")
-
-    csv_data = hourly_df.reset_index().to_csv(
-        index=False
-    ).encode("utf-8")
-
-    st.download_button(
-        label="⬇️ Download Weather Report",
-        data=csv_data,
-        file_name="worldwide_weather_report.csv",
-        mime="text/csv"
-    )
-
-    # ======================================
-    # 20. FOOTER
-    # ======================================
-
-    st.divider()
-
-    st.caption(
-        "🌍 AI-Based Local Weather Change Prediction "
-        "and Early Warning System"
-    )
-
-    st.caption(
-        "Weather data source: Open-Meteo. "
-        "Educational prototype, not an official weather warning service."
-    )
-
-except requests.RequestException as e:
-
-    st.error(
-        f"Weather API connection error: {e}. "
-        "Please check your internet connection or try again."
-    )
+    weather = st.session_state.weather
 
 except Exception as e:
 
-    st.error(
-        f"Location or application error: {e}"
+    st.error(f"Weather service error: {e}")
+    st.stop()
+
+
+current = weather["current"]
+hourly = weather["hourly"]
+daily = weather["daily"]
+
+place = location_label(location)
+
+st.markdown(
+    f"### 📍 {place}"
+)
+
+st.caption(
+    f"Local time: {current['time']} | "
+    f"Timezone: {weather.get('timezone', 'Local')}"
+)
+
+
+# ==================================================
+# DASHBOARD PAGE
+# ==================================================
+if page == "🏠 Dashboard":
+
+    left, right = st.columns([2, 1])
+
+    with left:
+
+        st.markdown(f"""
+        <div class="hero">
+            <h1 style="font-size:48px;margin:0;color:#17245C;">
+                {current['temperature_2m']}°C
+            </h1>
+            <h3>{weather_description(current['weather_code'])}</h3>
+            <p>Feels like {current['apparent_temperature']}°C</p>
+            <p>{place}</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with right:
+
+        st.markdown("""
+        <div class="weather-card">
+            <h3>🌅 Sun Information</h3>
+        """, unsafe_allow_html=True)
+
+        st.write("Sunrise:", daily["sunrise"][0].split("T")[1])
+        st.write("Sunset:", daily["sunset"][0].split("T")[1])
+        st.write("UV Index:", daily["uv_index_max"][0])
+
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    st.markdown("## 📊 Today's Highlights")
+
+    cards = [
+        ("Temperature", f"{current['temperature_2m']} °C", "🌡️"),
+        ("Feels Like", f"{current['apparent_temperature']} °C", "🌡️"),
+        ("Humidity", f"{current['relative_humidity_2m']}%", "💧"),
+        ("Rainfall", f"{current['precipitation']} mm", "🌧️"),
+        ("Wind Speed", f"{current['wind_speed_10m']} km/h", "💨"),
+        ("Cloud Cover", f"{current['cloud_cover']}%", "☁️"),
+        ("Pressure", f"{current['surface_pressure']} hPa", "🔵"),
+        ("UV Index", f"{daily['uv_index_max'][0]}", "☀️")
+    ]
+
+    for start in range(0, len(cards), 4):
+
+        cols = st.columns(4)
+
+        for col, item in zip(cols, cards[start:start+4]):
+
+            with col:
+                metric_card(item[0], item[1], item[2])
+
+    # Seven-day forecast
+    st.markdown("## 📅 7-Day Weather Forecast")
+
+    cols = st.columns(7)
+
+    for i, col in enumerate(cols):
+
+        with col:
+
+            day = pd.to_datetime(daily["time"][i])
+
+            st.markdown(f"""
+            <div class="weather-card" style="text-align:center;">
+                <b>{day.strftime('%a')}</b>
+                <h2>{daily['temperature_2m_max'][i]}°</h2>
+                <p>{weather_description(daily['weather_code'][i])}</p>
+                <p>Low: {daily['temperature_2m_min'][i]}°</p>
+                <p>🌧️ {daily['precipitation_sum'][i]} mm</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+    # Hourly forecast
+    st.markdown("## 📈 Hourly Temperature")
+
+    hourly_df = pd.DataFrame({
+        "Time": pd.to_datetime(hourly["time"]),
+        "Temperature": hourly["temperature_2m"],
+        "Humidity": hourly["relative_humidity_2m"],
+        "Rainfall": hourly["precipitation"]
+    })
+
+    today = date.today()
+
+    hourly_df = hourly_df[
+        hourly_df["Time"].dt.date == today
+    ]
+
+    if not hourly_df.empty:
+
+        fig = px.line(
+            hourly_df,
+            x="Time",
+            y="Temperature",
+            markers=True,
+            title="Temperature Throughout Today"
+        )
+
+        fig.update_layout(
+            plot_bgcolor="white",
+            paper_bgcolor="white",
+            font_color="#17245C"
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+
+    # Rain probability
+    st.markdown("## 🌧️ Rain Probability")
+
+    rain_df = pd.DataFrame({
+        "Time": pd.to_datetime(hourly["time"]),
+        "Probability": hourly["precipitation_probability"]
+    })
+
+    rain_df = rain_df[
+        rain_df["Time"].dt.date == today
+    ]
+
+    if not rain_df.empty:
+        st.area_chart(
+            rain_df.set_index("Time")["Probability"]
+        )
+
+
+# ==================================================
+# YEARLY ANALYSIS
+# ==================================================
+elif page == "📅 Yearly Analysis":
+
+    st.header("📅 Historical Yearly Weather Analysis")
+
+    year = st.selectbox(
+        "Select Year",
+        list(range(date.today().year, 1939, -1))
     )
+
+    try:
+
+        with st.spinner("Loading historical weather records..."):
+
+            df = get_yearly_data(
+                location["latitude"],
+                location["longitude"],
+                year
+            )
+
+        if df.empty:
+
+            st.warning("No historical records available.")
+
+        else:
+
+            df["time"] = pd.to_datetime(df["time"])
+
+            st.markdown(f"### {year} - {place}")
+
+            a, b, c, d = st.columns(4)
+
+            a.metric(
+                "Average Temperature",
+                f"{df['temperature_2m'].mean():.1f} °C"
+            )
+
+            b.metric(
+                "Highest Temperature",
+                f"{df['temperature_2m'].max():.1f} °C"
+            )
+
+            c.metric(
+                "Total Rainfall",
+                f"{df['precipitation'].sum():.1f} mm"
+            )
+
+            d.metric(
+                "Average Humidity",
+                f"{df['relative_humidity_2m'].mean():.1f}%"
+            )
+
+            df["Month"] = df["time"].dt.month
+
+            monthly = df.groupby("Month").agg({
+                "temperature_2m": "mean",
+                "precipitation": "sum",
+                "relative_humidity_2m": "mean",
+                "wind_speed_10m": "mean"
+            })
+
+            monthly.index = [
+                pd.Timestamp(2000, int(m), 1).strftime("%B")
+                for m in monthly.index
+            ]
+
+            st.markdown("### 🌡️ Monthly Average Temperature")
+
+            st.line_chart(monthly["temperature_2m"])
+
+            st.markdown("### 🌧️ Monthly Rainfall")
+
+            st.bar_chart(monthly["precipitation"])
+
+            st.markdown("### 💧 Monthly Humidity")
+
+            st.line_chart(monthly["relative_humidity_2m"])
+
+            st.markdown("### 💨 Monthly Wind Speed")
+
+            st.bar_chart(monthly["wind_speed_10m"])
+
+            st.download_button(
+                "⬇️ Download Historical Data",
+                df.to_csv(index=False),
+                file_name=f"weather_{year}.csv",
+                mime="text/csv"
+            )
+
+    except Exception as e:
+
+        st.error(f"Historical data could not load: {e}")
+
+
+# ==================================================
+# AI PREDICTION
+# ==================================================
+elif page == "🤖 AI Prediction":
+
+    st.header("🤖 AI-Based Weather Prediction")
+
+    st.info(
+        "Connect your trained Random Forest, Decision Tree "
+        "or other machine-learning model here."
+    )
+
+    a, b, c = st.columns(3)
+
+    a.metric("Current Temperature", f"{current['temperature_2m']} °C")
+    b.metric("Current Humidity", f"{current['relative_humidity_2m']}%")
+    c.metric("Wind Speed", f"{current['wind_speed_10m']} km/h")
+
+    st.markdown("### Machine Learning Models")
+
+    st.write("1. Linear Regression")
+    st.write("2. Decision Tree")
+    st.write("3. Random Forest")
+
+    st.warning(
+        "These model names are not evidence that predictions "
+        "are running. Connect the trained model files to display "
+        "real ML predictions."
+    )
+
+
+# ==================================================
+# EARLY WARNING
+# ==================================================
+elif page == "⚠️ Early Warning":
+
+    st.header("⚠️ Weather Early Warning System")
+
+    st.write(f"Location: {place}")
+
+    rain = current["precipitation"]
+    wind = current["wind_speed_10m"]
+    temp = current["temperature_2m"]
+
+    st.markdown("### Weather Risk Monitoring")
+
+    if rain >= 10:
+        st.error("🌧️ High rainfall threshold reached.")
+    elif rain >= 2.5:
+        st.warning("🌦️ Rainfall detected.")
+    else:
+        st.success("No high rainfall threshold reached.")
+
+    if wind >= 50:
+        st.error("💨 High wind speed threshold reached.")
+    elif wind >= 30:
+        st.warning("💨 Strong wind conditions.")
+    else:
+        st.success("Wind speed is below the configured warning threshold.")
+
+    if temp >= 40:
+        st.error("🔥 High temperature threshold reached.")
+    elif temp >= 35:
+        st.warning("🌡️ High temperature conditions.")
+    else:
+        st.success("Temperature is below the configured warning threshold.")
+
+    st.caption(
+        "These are example project thresholds, not official government "
+        "weather alerts. Configure them using validated local criteria."
+    )
+
+
+# ==================================================
+# OTHER WORLD CITIES
+# ==================================================
+elif page == "🌍 Other Cities":
+
+    st.header("🌍 Weather Around the World")
+
+    city_names = [
+        "London",
+        "Tokyo",
+        "Dubai",
+        "New York",
+        "Paris",
+        "Sydney",
+        "Singapore",
+        "Toronto"
+    ]
+
+    for start in range(0, len(city_names), 2):
+
+        cols = st.columns(2)
+
+        for col, city_name in zip(
+            cols,
+            city_names[start:start+2]
+        ):
+
+            with col:
+
+                try:
+
+                    results = search_worldwide_locations(city_name)
+
+                    if not results:
+                        continue
+
+                    # Choose a well-known city result
+                    city = results[0]
+
+                    data = get_weather(
+                        city["latitude"],
+                        city["longitude"]
+                    )
+
+                    values = data["current"]
+
+                    st.markdown(f"""
+                    <div class="weather-card">
+                        <h3>📍 {city['name']}, {city.get('country','')}</h3>
+                        <h1>{values['temperature_2m']}°C</h1>
+                        <p>{weather_description(values['weather_code'])}</p>
+                        <p>💧 Humidity: {values['relative_humidity_2m']}%</p>
+                        <p>💨 Wind: {values['wind_speed_10m']} km/h</p>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+                except Exception:
+                    st.warning(f"Could not load {city_name}.")
+
+
+# ==================================================
+# FOOTER
+# ==================================================
+st.markdown("---")
+st.caption(
+    "AI-Based Local Weather Change Prediction and Early Warning System | "
+    "Weather data provided by Open-Meteo"
+)
