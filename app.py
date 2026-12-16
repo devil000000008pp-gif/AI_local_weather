@@ -16,71 +16,136 @@ st.set_page_config(
 )
 
 # ==================================================
-# DESIGN
+# PURPLE + PINK DASHBOARD DESIGN
 # ==================================================
 st.markdown("""
 <style>
+
 .stApp {
-    background: #F3F5FF;
+    background: linear-gradient(135deg,#EBDCFB,#F8E5F2,#E4DDFB);
+    color: #403052;
 }
+
 [data-testid="stSidebar"] {
-    background: #FFFFFF;
+    background: linear-gradient(180deg,#A879DF,#8064C8,#6656AE);
 }
+
+[data-testid="stSidebar"] * {
+    color: white !important;
+}
+
 .block-container {
     padding-top: 1.5rem;
     padding-bottom: 2rem;
 }
-h1, h2, h3 {
-    color: #17245C;
-}
-.metric-card {
-    background: white;
-    padding: 19px;
-    border-radius: 17px;
-    border: 1px solid #E9ECFA;
-    box-shadow: 0 4px 16px rgba(50,60,120,0.06);
-    min-height: 112px;
-}
-.metric-label {
-    color: #7E86A1;
-    font-size: 13px;
-}
-.metric-value {
-    color: #19265E;
-    font-size: 27px;
+
+h1 {
+    color: #69449D !important;
     font-weight: 800;
-    margin-top: 8px;
 }
+
+h2, h3 {
+    color: #7652AA !important;
+    font-weight: 750;
+}
+
+/* Main weather card */
+.hero {
+    background: linear-gradient(120deg,#A879DF,#C38BE7,#E78BB9);
+    border-radius: 23px;
+    padding: 28px;
+    color: white;
+    box-shadow: 0 8px 25px rgba(126,81,170,0.22);
+}
+
+.hero h1, .hero h2, .hero h3, .hero p {
+    color: white !important;
+}
+
+/* Weather information cards */
+.metric-card {
+    background: linear-gradient(135deg,#FFFFFF,#F5EAFE);
+    padding: 20px;
+    border-radius: 18px;
+    border: 1px solid #E3CCF4;
+    border-left: 5px solid #A879DF;
+    box-shadow: 0 5px 18px rgba(112,75,155,0.12);
+    min-height: 115px;
+    transition: 0.25s;
+}
+
+.metric-card:hover {
+    transform: translateY(-4px);
+}
+
+.metric-label {
+    color: #856A9E;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.metric-value {
+    color: #65418E;
+    font-size: 28px;
+    font-weight: 800;
+    margin-top: 9px;
+}
+
+/* Forecast cards */
 .weather-card {
-    background: white;
+    background: linear-gradient(145deg,#FFFFFF,#FCEAF4);
     padding: 18px;
     border-radius: 18px;
-    border: 1px solid #E9ECFA;
+    border: 1px solid #EAD3F1;
+    box-shadow: 0 5px 15px rgba(112,75,155,0.10);
     margin-bottom: 12px;
 }
-.hero {
-    background: linear-gradient(120deg,#D8DBFF,#E9F4FF);
-    border-radius: 22px;
-    padding: 25px;
-    color: #17245C;
-}
+
+/* Text */
 .small-muted {
-    color: #78819C;
-    font-size: 13px;
+    color: #806B96;
+    font-size: 14px;
 }
-div.stButton > button {
-    background: #625DF5;
-    color: white;
+
+/* Buttons */
+div.stButton > button,
+div.stFormSubmitButton > button {
+    background: linear-gradient(100deg,#9364CF,#D77DAF);
+    color: white !important;
     border: none;
-    border-radius: 11px;
-    min-height: 42px;
+    border-radius: 12px;
+    min-height: 43px;
+    font-weight: 700;
 }
-div.stButton > button:hover {
-    background: #4842D5;
-    color: white;
+
+div.stButton > button:hover,
+div.stFormSubmitButton > button:hover {
+    background: linear-gradient(100deg,#7549B3,#C65D99);
+    color: white !important;
 }
+
+/* Input fields */
+.stTextInput input {
+    background: white;
+    color: #49345F;
+    border: 1px solid #D9BDEB;
+    border-radius: 10px;
+}
+
+/* Select box */
+.stSelectbox > div > div {
+    background: white;
+    border-radius: 10px;
+}
+
+/* Dividers */
+hr {
+    border-color: #DDC8EC;
+}
+
 </style>
 """, unsafe_allow_html=True)
+
 
 # ==================================================
 # API SETTINGS
@@ -91,7 +156,7 @@ ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 
 
 # ==================================================
-# API FUNCTIONS
+# WORLDWIDE LOCATION SEARCH
 # ==================================================
 @st.cache_data(ttl=3600, show_spinner=False)
 def search_worldwide_locations(city):
@@ -112,12 +177,16 @@ def search_worldwide_locations(city):
     return response.json().get("results", [])
 
 
+# ==================================================
+# WEATHER API
+# ==================================================
 @st.cache_data(ttl=600, show_spinner=False)
 def get_weather(latitude, longitude):
 
     params = {
         "latitude": latitude,
         "longitude": longitude,
+
         "current": [
             "temperature_2m",
             "relative_humidity_2m",
@@ -128,6 +197,7 @@ def get_weather(latitude, longitude):
             "surface_pressure",
             "cloud_cover"
         ],
+
         "hourly": [
             "temperature_2m",
             "relative_humidity_2m",
@@ -135,6 +205,7 @@ def get_weather(latitude, longitude):
             "precipitation_probability",
             "wind_speed_10m"
         ],
+
         "daily": [
             "weather_code",
             "temperature_2m_max",
@@ -145,6 +216,7 @@ def get_weather(latitude, longitude):
             "sunset",
             "uv_index_max"
         ],
+
         "timezone": "auto",
         "forecast_days": 7
     }
@@ -156,9 +228,13 @@ def get_weather(latitude, longitude):
     )
 
     response.raise_for_status()
+
     return response.json()
 
 
+# ==================================================
+# YEARLY HISTORICAL WEATHER DATA
+# ==================================================
 @st.cache_data(ttl=86400, show_spinner=False)
 def get_yearly_data(latitude, longitude, year):
 
@@ -179,12 +255,14 @@ def get_yearly_data(latitude, longitude, year):
         "longitude": longitude,
         "start_date": start,
         "end_date": end,
+
         "hourly": [
             "temperature_2m",
             "relative_humidity_2m",
             "precipitation",
             "wind_speed_10m"
         ],
+
         "timezone": "auto"
     }
 
@@ -211,24 +289,34 @@ def weather_description(code):
 
     if code == 0:
         return "☀️ Clear Sky"
+
     elif code in [1, 2]:
         return "🌤️ Partly Cloudy"
+
     elif code == 3:
         return "☁️ Cloudy"
+
     elif code in [45, 48]:
         return "🌫️ Fog"
+
     elif code in [51, 53, 55]:
         return "🌦️ Drizzle"
+
     elif code in [61, 63, 65, 80, 81, 82]:
         return "🌧️ Rain"
+
     elif code in [71, 73, 75, 77, 85, 86]:
         return "❄️ Snow"
+
     elif code in [95, 96, 99]:
         return "⛈️ Thunderstorm"
 
     return "🌥️ Variable Weather"
 
 
+# ==================================================
+# METRIC CARD
+# ==================================================
 def metric_card(label, value, icon):
 
     st.markdown(f"""
@@ -239,6 +327,9 @@ def metric_card(label, value, icon):
     """, unsafe_allow_html=True)
 
 
+# ==================================================
+# LOCATION LABEL
+# ==================================================
 def location_label(item):
 
     return ", ".join(
@@ -253,7 +344,7 @@ def location_label(item):
 # ==================================================
 with st.sidebar:
 
-    st.markdown("# ⚡ SkyWeather AI")
+    st.markdown("# 🌦️ SkyWeather AI")
     st.caption("Global Weather Monitoring")
 
     st.markdown("---")
@@ -270,18 +361,25 @@ with st.sidebar:
     )
 
     st.markdown("---")
-    st.caption("Worldwide location support")
-    st.caption("Powered by Open-Meteo")
+
+    st.caption("🌍 Worldwide Location Support")
+    st.caption("☁️ Open-Meteo Weather API")
+    st.caption("💜 AI Weather Project")
 
 
 # ==================================================
-# HEADER
+# MAIN HEADER
 # ==================================================
 st.markdown("# 🌦️ AI Global Weather Dashboard")
+
 st.markdown(
-    '<p class="small-muted">Local weather monitoring, worldwide forecasting and climate analysis</p>',
+    '<p class="small-muted">'
+    'Worldwide weather forecasting, historical analysis '
+    'and early warning system'
+    '</p>',
     unsafe_allow_html=True
 )
+
 
 # ==================================================
 # WORLDWIDE LOCATION SEARCH
@@ -298,13 +396,13 @@ with st.form("world_search"):
     )
 
     country_input = c2.text_input(
-        "Country (optional)",
-        placeholder="India, Japan, USA..."
+        "Country",
+        placeholder="India, Japan, USA"
     )
 
     state_input = c3.text_input(
-        "State / Region (optional)",
-        placeholder="Karnataka, Tokyo..."
+        "State / Region",
+        placeholder="Karnataka, Tokyo"
     )
 
     search_button = st.form_submit_button(
@@ -312,12 +410,17 @@ with st.form("world_search"):
         use_container_width=True
     )
 
+
 if search_button:
 
     if not city_input.strip():
+
         st.warning("Please enter a city name.")
+
     else:
+
         try:
+
             with st.spinner("Searching worldwide locations..."):
 
                 results = search_worldwide_locations(
@@ -325,58 +428,83 @@ if search_button:
                 )
 
                 if country_input.strip():
+
                     matches = [
                         x for x in results
                         if x.get("country", "").lower()
                         == country_input.strip().lower()
                     ]
+
                     if matches:
                         results = matches
+                    else:
+                        st.warning(
+                            "No exact country match. Showing other city matches."
+                        )
 
                 if state_input.strip():
+
                     matches = [
                         x for x in results
                         if x.get("admin1", "").lower()
                         == state_input.strip().lower()
                     ]
+
                     if matches:
                         results = matches
 
                 st.session_state.location_results = results
 
+                st.session_state.pop(
+                    "selected_location",
+                    None
+                )
+
+                st.session_state.weather = None
+
         except Exception as e:
+
             st.error(f"Location search failed: {e}")
 
 
+# ==================================================
+# SELECT LOCATION
+# ==================================================
 if "location_results" not in st.session_state:
     st.session_state.location_results = []
+
 
 if st.session_state.location_results:
 
     choices = st.session_state.location_results
 
+    labels = [location_label(x) for x in choices]
+
     selected_label = st.selectbox(
         "Select the correct location",
-        options=[location_label(x) for x in choices]
+        options=labels
     )
 
-    selected_index = [
-        location_label(x) for x in choices
-    ].index(selected_label)
+    selected_index = labels.index(selected_label)
 
     if st.button("🌍 Load Selected Location"):
 
         st.session_state.selected_location = choices[selected_index]
+
         st.session_state.weather = None
 
 
 # ==================================================
-# LOAD WEATHER FOR SELECTED LOCATION
+# LOAD WEATHER
 # ==================================================
 if "selected_location" not in st.session_state:
 
-    st.info("Search for any city worldwide to view its weather.")
+    st.info(
+        "🌍 Search for any city worldwide to view its weather."
+    )
+
     st.stop()
+
 
 location = st.session_state.selected_location
 
@@ -405,9 +533,7 @@ daily = weather["daily"]
 
 place = location_label(location)
 
-st.markdown(
-    f"### 📍 {place}"
-)
+st.markdown(f"### 📍 {place}")
 
 st.caption(
     f"Local time: {current['time']} | "
@@ -426,12 +552,12 @@ if page == "🏠 Dashboard":
 
         st.markdown(f"""
         <div class="hero">
-            <h1 style="font-size:48px;margin:0;color:#17245C;">
+            <h1 style="font-size:48px;margin:0;">
                 {current['temperature_2m']}°C
             </h1>
             <h3>{weather_description(current['weather_code'])}</h3>
             <p>Feels like {current['apparent_temperature']}°C</p>
-            <p>{place}</p>
+            <p>📍 {place}</p>
         </div>
         """, unsafe_allow_html=True)
 
@@ -440,13 +566,25 @@ if page == "🏠 Dashboard":
         st.markdown("""
         <div class="weather-card">
             <h3>🌅 Sun Information</h3>
+        </div>
         """, unsafe_allow_html=True)
 
-        st.write("Sunrise:", daily["sunrise"][0].split("T")[1])
-        st.write("Sunset:", daily["sunset"][0].split("T")[1])
-        st.write("UV Index:", daily["uv_index_max"][0])
+        st.write(
+            "🌄 Sunrise:",
+            daily["sunrise"][0].split("T")[1]
+        )
 
-        st.markdown("</div>", unsafe_allow_html=True)
+        st.write(
+            "🌇 Sunset:",
+            daily["sunset"][0].split("T")[1]
+        )
+
+        st.write(
+            "☀️ UV Index:",
+            daily["uv_index_max"][0]
+        )
+
+    # Today's Highlights
 
     st.markdown("## 📊 Today's Highlights")
 
@@ -465,12 +603,21 @@ if page == "🏠 Dashboard":
 
         cols = st.columns(4)
 
-        for col, item in zip(cols, cards[start:start+4]):
+        for col, item in zip(
+            cols,
+            cards[start:start + 4]
+        ):
 
             with col:
-                metric_card(item[0], item[1], item[2])
 
-    # Seven-day forecast
+                metric_card(
+                    item[0],
+                    item[1],
+                    item[2]
+                )
+
+    # 7 Day Forecast
+
     st.markdown("## 📅 7-Day Weather Forecast")
 
     cols = st.columns(7)
@@ -491,7 +638,8 @@ if page == "🏠 Dashboard":
             </div>
             """, unsafe_allow_html=True)
 
-    # Hourly forecast
+    # Hourly Temperature Chart
+
     st.markdown("## 📈 Hourly Temperature")
 
     hourly_df = pd.DataFrame({
@@ -501,10 +649,8 @@ if page == "🏠 Dashboard":
         "Rainfall": hourly["precipitation"]
     })
 
-    today = date.today()
-
     hourly_df = hourly_df[
-        hourly_df["Time"].dt.date == today
+        hourly_df["Time"].dt.date == date.today()
     ]
 
     if not hourly_df.empty:
@@ -514,18 +660,31 @@ if page == "🏠 Dashboard":
             x="Time",
             y="Temperature",
             markers=True,
-            title="Temperature Throughout Today"
+            title="Temperature Throughout Today",
+            color_discrete_sequence=["#9364CF"]
+        )
+
+        fig.update_traces(
+            line=dict(width=4),
+            marker=dict(size=8, color="#E78BB9")
         )
 
         fig.update_layout(
-            plot_bgcolor="white",
-            paper_bgcolor="white",
-            font_color="#17245C"
+            plot_bgcolor="#FFFFFF",
+            paper_bgcolor="#F8EAF7",
+            font_color="#65418E",
+            title_font_color="#7652AA",
+            xaxis=dict(showgrid=False),
+            yaxis=dict(gridcolor="#EAD3F1")
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
 
-    # Rain probability
+    # Rain Probability
+
     st.markdown("## 🌧️ Rain Probability")
 
     rain_df = pd.DataFrame({
@@ -534,12 +693,14 @@ if page == "🏠 Dashboard":
     })
 
     rain_df = rain_df[
-        rain_df["Time"].dt.date == today
+        rain_df["Time"].dt.date == date.today()
     ]
 
     if not rain_df.empty:
+
         st.area_chart(
-            rain_df.set_index("Time")["Probability"]
+            rain_df.set_index("Time")["Probability"],
+            color="#D77DAF"
         )
 
 
@@ -570,8 +731,6 @@ elif page == "📅 Yearly Analysis":
             st.warning("No historical records available.")
 
         else:
-
-            df["time"] = pd.to_datetime(df["time"])
 
             st.markdown(f"### {year} - {place}")
 
@@ -613,19 +772,31 @@ elif page == "📅 Yearly Analysis":
 
             st.markdown("### 🌡️ Monthly Average Temperature")
 
-            st.line_chart(monthly["temperature_2m"])
+            st.line_chart(
+                monthly["temperature_2m"],
+                color="#9364CF"
+            )
 
             st.markdown("### 🌧️ Monthly Rainfall")
 
-            st.bar_chart(monthly["precipitation"])
+            st.bar_chart(
+                monthly["precipitation"],
+                color="#E78BB9"
+            )
 
             st.markdown("### 💧 Monthly Humidity")
 
-            st.line_chart(monthly["relative_humidity_2m"])
+            st.line_chart(
+                monthly["relative_humidity_2m"],
+                color="#20A99A"
+            )
 
             st.markdown("### 💨 Monthly Wind Speed")
 
-            st.bar_chart(monthly["wind_speed_10m"])
+            st.bar_chart(
+                monthly["wind_speed_10m"],
+                color="#D69B56"
+            )
 
             st.download_button(
                 "⬇️ Download Historical Data",
@@ -640,7 +811,7 @@ elif page == "📅 Yearly Analysis":
 
 
 # ==================================================
-# AI PREDICTION
+# AI PREDICTION PAGE
 # ==================================================
 elif page == "🤖 AI Prediction":
 
@@ -648,14 +819,25 @@ elif page == "🤖 AI Prediction":
 
     st.info(
         "Connect your trained Random Forest, Decision Tree "
-        "or other machine-learning model here."
+        "or Linear Regression model to generate actual ML predictions."
     )
 
     a, b, c = st.columns(3)
 
-    a.metric("Current Temperature", f"{current['temperature_2m']} °C")
-    b.metric("Current Humidity", f"{current['relative_humidity_2m']}%")
-    c.metric("Wind Speed", f"{current['wind_speed_10m']} km/h")
+    a.metric(
+        "Current Temperature",
+        f"{current['temperature_2m']} °C"
+    )
+
+    b.metric(
+        "Current Humidity",
+        f"{current['relative_humidity_2m']}%"
+    )
+
+    c.metric(
+        "Wind Speed",
+        f"{current['wind_speed_10m']} km/h"
+    )
 
     st.markdown("### Machine Learning Models")
 
@@ -664,20 +846,19 @@ elif page == "🤖 AI Prediction":
     st.write("3. Random Forest")
 
     st.warning(
-        "These model names are not evidence that predictions "
-        "are running. Connect the trained model files to display "
-        "real ML predictions."
+        "The models are listed for your project. "
+        "Actual predictions require trained model files."
     )
 
 
 # ==================================================
-# EARLY WARNING
+# EARLY WARNING PAGE
 # ==================================================
 elif page == "⚠️ Early Warning":
 
     st.header("⚠️ Weather Early Warning System")
 
-    st.write(f"Location: {place}")
+    st.write(f"📍 Location: {place}")
 
     rain = current["precipitation"]
     wind = current["wind_speed_10m"]
@@ -686,29 +867,44 @@ elif page == "⚠️ Early Warning":
     st.markdown("### Weather Risk Monitoring")
 
     if rain >= 10:
+
         st.error("🌧️ High rainfall threshold reached.")
+
     elif rain >= 2.5:
+
         st.warning("🌦️ Rainfall detected.")
+
     else:
+
         st.success("No high rainfall threshold reached.")
 
     if wind >= 50:
+
         st.error("💨 High wind speed threshold reached.")
+
     elif wind >= 30:
+
         st.warning("💨 Strong wind conditions.")
+
     else:
+
         st.success("Wind speed is below the configured warning threshold.")
 
     if temp >= 40:
+
         st.error("🔥 High temperature threshold reached.")
+
     elif temp >= 35:
+
         st.warning("🌡️ High temperature conditions.")
+
     else:
+
         st.success("Temperature is below the configured warning threshold.")
 
     st.caption(
         "These are example project thresholds, not official government "
-        "weather alerts. Configure them using validated local criteria."
+        "weather alerts. Use validated local warning criteria."
     )
 
 
@@ -736,19 +932,20 @@ elif page == "🌍 Other Cities":
 
         for col, city_name in zip(
             cols,
-            city_names[start:start+2]
+            city_names[start:start + 2]
         ):
 
             with col:
 
                 try:
 
-                    results = search_worldwide_locations(city_name)
+                    results = search_worldwide_locations(
+                        city_name
+                    )
 
                     if not results:
                         continue
 
-                    # Choose a well-known city result
                     city = results[0]
 
                     data = get_weather(
@@ -769,14 +966,31 @@ elif page == "🌍 Other Cities":
                     """, unsafe_allow_html=True)
 
                 except Exception:
-                    st.warning(f"Could not load {city_name}.")
+
+                    st.warning(
+                        f"Could not load {city_name}."
+                    )
 
 
 # ==================================================
 # FOOTER
 # ==================================================
 st.markdown("---")
-st.caption(
-    "AI-Based Local Weather Change Prediction and Early Warning System | "
-    "Weather data provided by Open-Meteo"
+
+st.markdown(
+    """
+    <div style="
+        text-align:center;
+        padding:15px;
+        color:#806B96;
+    ">
+        🌦️ <b>AI-Based Local Weather Change Prediction
+        and Early Warning System</b>
+        <br>
+        Global Weather Monitoring | Powered by Open-Meteo
+        <br>
+        💜 SkyWeather AI
+    </div>
+    """,
+    unsafe_allow_html=True
 )
